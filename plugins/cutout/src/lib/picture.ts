@@ -14,7 +14,7 @@
  * circle outlines, so zeroing works the same way.
  */
 
-import { blurGrid, distanceToOutside, type Gray, type Grid, makeGrid, outerRings, pictureSize, type Pt, ringArea, ringsToMm, simplifyRing, thresholdMask, traceContours } from "@shared/picture";
+import { distanceToOutside, type Gray, type Grid, outerRings, pictureSize, type Pt, ringArea, ringsToMm, shapeMask, simplifyRing, traceContours } from "@shared/picture";
 
 import type { SvgShape } from "@shared/svg";
 import { vectorField, vectorRegion } from "@shared/vector";
@@ -45,8 +45,8 @@ export const pictureOutlines = (p: Params, gray: Gray, svg?: SvgShape): PictureO
 		// The path is where the distance to the edge is the bit's radius: outside it, or inside.
 		field = v.sd.map((d) => (p.mode === "part" ? rc + d : d - rc));
 	} else {
-		grid = blurGrid(makeGrid(gray, width, height, { maxCells: 500, pad: r + 2 }), 1);
-		const mask = thresholdMask(grid, p.threshold, p.invert);
+		let mask: Uint8Array;
+		({ grid, mask } = shapeMask(gray, p.threshold, p.invert, width, height, { maxCells: 500, pad: r + 2 }));
 		empty = !mask.some((m) => m === 1);
 		rc = r / grid.cell;
 		field = rasterField(p, grid, mask, rc);

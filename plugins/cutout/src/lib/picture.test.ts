@@ -64,6 +64,15 @@ describe("picture outline", () => {
 		const two = toGray(picture(200, 100, (x, y) => (Math.hypot(x - 50, y - 50) < 30 || Math.hypot(x - 150, y - 50) < 30 ? 0 : 255)));
 		expect(pictureOutlines(job({ mode: "part" }), two).rings).toHaveLength(2);
 	});
+	it("in a black-and-white picture the threshold doesn't move the outline", () => {
+		const mean = (t: number) => {
+			const ring = pictureOutlines(job({ mode: "part", threshold: t }), disc).rings[0];
+			return ring.reduce((n, pt) => n + Math.hypot(pt.x, pt.y), 0) / ring.length;
+		};
+		expect(Math.abs(mean(10) - mean(245))).toBeLessThan(1e-9);
+		// 2 px per mm: the true edge is within a fraction of a pixel.
+		expect(Math.abs(mean(128) - 32)).toBeLessThan(0.15);
+	});
 	it("an empty picture says so", () => {
 		const blank = toGray(picture(50, 50, () => 255));
 		const o = pictureOutlines(job(), blank);

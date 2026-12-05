@@ -44,6 +44,10 @@ describe("picture pocket", () => {
 		const plunges = segs.filter((s) => s.kind !== "rapid" && s.from.x === s.to.x && s.from.y === s.to.y && s.to.z < s.from.z && s.from.z < 0);
 		expect(plunges).toHaveLength(0);
 	});
+	it("in a black-and-white picture the threshold doesn't change the plan", () => {
+		const strokes = (t: number) => planPicturePocket(job({ threshold: t }), disc).passes.at(-1)!.strokes;
+		expect(strokes(10)).toEqual(strokes(245));
+	});
 	it("an empty picture says so", () => {
 		expect(planPicturePocket(job(), toGray(picture(40, 40, () => 255))).empty).toBe(true);
 	});

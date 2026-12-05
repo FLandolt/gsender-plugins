@@ -152,13 +152,34 @@ export const thresholdMask = (g: Grid, threshold: number, invert: boolean): Uint
 	return out;
 };
 
+/**
+ * The picture decided pixel by pixel, at its own resolution: 0 where it counts as shape, 255 where
+ * not. Do this before any resampling or blur: smoothing first turns a hard edge into a grey slope,
+ * and the threshold would then pick a point on that slope, so the edge would move with the slider
+ * even in a picture that is only black and white.
+ */
+export const binarize = (g: Gray, threshold: number, invert: boolean): Gray => {
+	const v = new Float32Array(g.v.length);
+	for (let i = 0; i < v.length; i += 1) v[i] = (invert ? g.v[i] >= threshold : g.v[i] < threshold) ? 0 : 255;
+	return { w: g.w, h: g.h, v };
+};
+
+/**
+ * The shape on a grid (1 = shape) and the smoothed grid it came from: the picture is decided pixel by
+ * pixel first, then resampled and blurred, and the edge is where that crosses half-way. The edge
+ * sits on the picture's own pixel edges, whatever the threshold.
+ */
+export const shapeMask = (gray: Gray, threshold: number, invert: boolean, width: number, height: number, o: { maxCells?: number; pad?: number; blur?: number } = {}): { grid: Grid; mask: Uint8Array } => {
+	const grid = blurGrid(makeGrid(binarize(gray, threshold, invert), width, height, o), o.blur ?? 1);
+	return { grid, mask: thresholdMask(grid, 127.5, false) };
+};
+
 /** The picture as black (shape) and white RGBA pixels, at most `max` on its long side, for a preview. */
 export const maskPreview = (gray: Gray, threshold: number, invert: boolean, max = 480): { w: number; h: number; data: Uint8ClampedArray } => {
-	const s = shrink(gray, max);
+	const s = shrink(binarize(gray, threshold, invert), max);
 	const data = new Uint8ClampedArray(s.w * s.h * 4);
 	for (let i = 0; i < s.v.length; i += 1) {
-		const shape = invert ? s.v[i] >= threshold : s.v[i] < threshold;
-		data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = shape ? 0 : 255;
+		data[4 * i] = data[4 * i + 1] = data[4 * i + 2] = s.v[i] < 127.5 ? 0 : 255;
 		data[4 * i + 3] = 255;
 	}
 	return { w: s.w, h: s.h, data };

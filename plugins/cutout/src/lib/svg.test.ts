@@ -78,6 +78,11 @@ describe("SVG outline", () => {
 		expect(Math.max(...xs)).toBeCloseTo(28, 2);
 		expect(Math.min(...xs)).toBeCloseTo(-28, 2);
 	});
+	it("the threshold doesn't move a black shape's outline", () => {
+		const a = pictureOutlines(job({ mode: "part", threshold: 10 }), blank, disc).rings;
+		const b = pictureOutlines(job({ mode: "part", threshold: 245 }), blank, disc).rings;
+		expect(a).toEqual(b);
+	});
 	it("an SVG with nothing counting as shape says so", () => {
 		const o = pictureOutlines(job(), blank, parseSvg(`<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/></svg>`));
 		expect(o.empty).toBe(true);

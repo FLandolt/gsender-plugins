@@ -11,7 +11,7 @@
  */
 
 import { planClearing, type PassPlan } from "@shared/clearing";
-import { blurGrid, type Gray, type Grid, makeGrid, pictureSize, type Pt, thresholdMask } from "@shared/picture";
+import { type Gray, type Grid, pictureSize, type Pt, shapeMask } from "@shared/picture";
 import type { SvgShape } from "@shared/svg";
 import { vectorField, vectorRegion } from "@shared/vector";
 
@@ -40,8 +40,7 @@ export const planPicturePocket = (p: Params, gray: Gray, svg?: SvgShape): Pictur
 		target = v.mask;
 		distance = v.sd;
 	} else {
-		grid = blurGrid(makeGrid(gray, width, height, { maxCells: 400 }), 1);
-		target = thresholdMask(grid, p.threshold, p.invert);
+		({ grid, mask: target } = shapeMask(gray, p.threshold, p.invert, width, height, { maxCells: 400 }));
 	}
 	const { passes, reached } = planClearing(grid, target, [0, p.depth], { ...p, distance });
 	let shape = 0, missed = 0;
