@@ -6,7 +6,8 @@ import { matchFeedPreset } from "@shared/feeds";
 import { isStandalone } from "@shared/mockBridge";
 import { formatMinutes, jobStats } from "@shared/stats";
 import { ArcIcon, CircleIcon, ImageIcon, LineIcon, RectIcon } from "@shared/icons";
-import { readPicture, toGray, type Gray } from "@shared/picture";
+import { readPicture, toGray } from "@shared/picture";
+import { isSvgFile, type LoadedPicture, readSvgPicture } from "@shared/vector";
 import PictureInput from "@shared/PictureInput";
 import PositionPicker from "@shared/PositionPicker";
 import { CutSection, passCount, TabDiagram } from "@shared/diagrams";
@@ -31,14 +32,26 @@ const App = () => {
 	const [base, setBase] = useState<Params>(defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [picture, setPicture] = useState<{ name: string; gray: Gray } | null>(null);
+	const [picture, setPicture] = useState<LoadedPicture | null>(null);
 	const [pictureError, setPictureError] = useState<string | null>(null);
 	const onPicture = async (file: File) => {
+		if (isSvgFile(file)) {
+			try {
+				const loaded = await readSvgPicture(file);
+				setPicture(loaded);
+				setPictureError(null);
+				// An SVG drawn to a real size starts at that size.
+				if (loaded.svg?.widthMm) update({ sizeBy: "width", size: Number(loaded.svg.widthMm.toFixed(3)) });
+			} catch (err) {
+				setPictureError(err instanceof Error && err.message !== "" ? `Couldn't use that SVG: ${err.message}` : "Couldn't read that SVG.");
+			}
+			return;
+		}
 		try {
 			setPicture({ name: file.name, gray: toGray(await readPicture(file)) });
 			setPictureError(null);
 		} catch {
-			setPictureError("Couldn't read that picture. Try a PNG or JPG.");
+			setPictureError("Couldn't read that picture. Try an SVG, PNG or JPG.");
 		}
 	};
 
@@ -49,7 +62,7 @@ const App = () => {
 	// Tracing a picture is the heavy part: while a slider moves, keep the screen responsive and catch up after.
 	const settled = useDeferredValue(params);
 	const outlines = useMemo(
-		() => (settled.shape === "picture" && picture && settled.size > 0 && settled.toolDiameter > 0 ? pictureOutlines(settled, picture.gray) : null),
+		() => (settled.shape === "picture" && picture && settled.size > 0 && settled.toolDiameter > 0 ? pictureOutlines(settled, picture.gray, picture.svg) : null),
 		[settled, picture],
 	);
 	const pictureProblems = !isPicture

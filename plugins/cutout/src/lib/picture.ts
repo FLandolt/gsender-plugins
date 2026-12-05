@@ -7,11 +7,17 @@
  * inside it for an inside cut (the shape is removed). Marching squares place it smoothly between
  * cells. Only outer outlines are cut: holes inside the shape stay, so it comes out in one piece.
  *
+ * An SVG is traced from its true outline instead (see @shared/vector): the distance to the edge is
+ * exact near it, so the path follows the curves without the steps of a pixel picture.
+ *
  * Coordinates are mm with (0, 0) at the centre of the picture's rectangle, like the rectangle and
  * circle outlines, so zeroing works the same way.
  */
 
-import { blurGrid, distanceToOutside, type Gray, makeGrid, outerRings, pictureSize, type Pt, ringArea, ringsToMm, simplifyRing, thresholdMask, traceContours } from "@shared/picture";
+import { blurGrid, distanceToOutside, type Gray, type Grid, makeGrid, outerRings, pictureSize, type Pt, ringArea, ringsToMm, simplifyRing, thresholdMask, traceContours } from "@shared/picture";
+
+import type { SvgShape } from "@shared/svg";
+import { vectorField, vectorRegion } from "@shared/vector";
 
 import type { Outline, Vertex } from "./outline";
 import type { Params } from "./params";
@@ -26,13 +32,38 @@ export type PictureOutlines = {
 	empty: boolean;
 };
 
-export const pictureOutlines = (p: Params, gray: Gray): PictureOutlines => {
-	const { width, height } = pictureSize(gray, p.sizeBy, p.size);
+export const pictureOutlines = (p: Params, gray: Gray, svg?: SvgShape): PictureOutlines => {
+	const { width, height } = pictureSize(svg ?? gray, p.sizeBy, p.size);
 	const r = p.toolDiameter / 2;
-	const grid = blurGrid(makeGrid(gray, width, height, { maxCells: 500, pad: r + 2 }), 1);
-	const mask = thresholdMask(grid, p.threshold, p.invert);
-	const empty = !mask.some((m) => m === 1);
-	const rc = r / grid.cell;
+	let grid: Grid, field: Float32Array, rc: number, empty: boolean;
+	if (svg) {
+		const region = vectorRegion(svg, p.threshold, p.invert, width, height);
+		const v = vectorField(region, width, height, { maxCells: 600, pad: r + 2, band: r + (Math.max(width, height) / 600) * 3 });
+		grid = v.grid;
+		empty = region.length === 0;
+		rc = r / grid.cell;
+		// The path is where the distance to the edge is the bit's radius: outside it, or inside.
+		field = v.sd.map((d) => (p.mode === "part" ? rc + d : d - rc));
+	} else {
+		grid = blurGrid(makeGrid(gray, width, height, { maxCells: 500, pad: r + 2 }), 1);
+		const mask = thresholdMask(grid, p.threshold, p.invert);
+		empty = !mask.some((m) => m === 1);
+		rc = r / grid.cell;
+		field = rasterField(p, grid, mask, rc);
+	}
+	const rings = outerRings(ringsToMm(grid, traceContours(field, grid.w, grid.h)))
+		.map((ring) => simplifyRing(ring, grid.cell * (svg ? 0.05 : 0.15)))
+		// Specks smaller than the bit are left out.
+		.filter((ring) => ring.length >= 3 && Math.abs(ringArea(ring)) > p.toolDiameter * p.toolDiameter * 0.25)
+		.map((ring) => {
+			const centred = ring.map((pt) => ({ x: pt.x - width / 2, y: pt.y - height / 2 }));
+			return ringArea(centred) < 0 ? centred.reverse() : centred;
+		});
+	return { rings, width, height, empty };
+};
+
+/** The pixel picture's field: the distance transform of its mask, less the bit's radius. */
+const rasterField = (p: Params, grid: Grid, mask: Uint8Array, rc: number): Float32Array => {
 	const field = new Float32Array(mask.length);
 	if (p.mode === "part") {
 		// Distance from each cell outside the shape to the shape; the edge sits half a cell from a cell centre.
@@ -43,15 +74,7 @@ export const pictureOutlines = (p: Params, gray: Gray): PictureOutlines => {
 		const d = distanceToOutside(mask, grid.w, grid.h);
 		for (let i = 0; i < field.length; i += 1) field[i] = d[i] - 0.5 - rc;
 	}
-	const rings = outerRings(ringsToMm(grid, traceContours(field, grid.w, grid.h)))
-		.map((ring) => simplifyRing(ring, grid.cell * 0.15))
-		// Specks smaller than the bit are left out.
-		.filter((ring) => ring.length >= 3 && Math.abs(ringArea(ring)) > p.toolDiameter * p.toolDiameter * 0.25)
-		.map((ring) => {
-			const centred = ring.map((pt) => ({ x: pt.x - width / 2, y: pt.y - height / 2 }));
-			return ringArea(centred) < 0 ? centred.reverse() : centred;
-		});
-	return { rings, width, height, empty };
+	return field;
 };
 
 /** A closed ring as an Outline (no straight sides, no arcs), starting at its lowest-left point. */

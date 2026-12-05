@@ -225,7 +225,19 @@ export const planClearing = (
 	grid: Grid,
 	target: Uint8Array,
 	levels: number[],
-	o: { toolDiameter: number; stepover: number; stepdown: number; strategy?: Strategy; climbOnly?: boolean },
+	o: {
+		toolDiameter: number;
+		stepover: number;
+		stepdown: number;
+		strategy?: Strategy;
+		climbOnly?: boolean;
+		/**
+		 * The signed distance (in cells, positive inside) from each cell to the true edge of the area of
+		 * level 1 and deeper, when it is known better than the grid shows (a vector shape). Used for the
+		 * passes working towards level 1.
+		 */
+		distance?: Float32Array;
+	},
 ): Clearing => {
 	const { w, h, cell } = grid;
 	const r = o.toolDiameter / 2;
@@ -240,11 +252,13 @@ export const planClearing = (
 		const k = levels.findIndex((d) => d >= depth - 1e-9);
 		const area = new Uint8Array(w * h);
 		for (let i = 0; i < area.length; i += 1) area[i] = target[i] >= k ? 1 : 0;
-		const inside = distanceToOutside(area, w, h);
+		const exact = k === 1 ? o.distance : undefined;
+		const inside = exact ?? distanceToOutside(area, w, h);
 		const field = new Float32Array(w * h);
 		const allowed = new Uint8Array(w * h);
 		for (let i = 0; i < field.length; i += 1) {
-			field[i] = inside[i] - clear;
+			// A cell centre half a cell inside the grid's area is about at its edge.
+			field[i] = exact ? exact[i] - r / cell : inside[i] - clear;
 			allowed[i] = field[i] > 0 ? 1 : 0;
 		}
 

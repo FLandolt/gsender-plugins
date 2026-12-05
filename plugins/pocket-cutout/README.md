@@ -41,6 +41,8 @@ npm run build   # produces ui/, which gSender serves
 
 Pick **Picture** to clear the shape in an image as a pocket. Upload the picture, move the **threshold** until the preview shows the shape in black (switch on **Invert** if the shape is the light part) and set its real size. Holes in the shape stay standing as islands.
 
+**SVG files** are read as vectors, not pixels: the cut follows the drawing's exact curves and straight lines, with none of the stair steps a low-resolution picture gives. Every filled area counts (by its colour, through the same threshold and invert); strokes and text are left out, so convert text and lines to filled paths in your drawing program first. An SVG drawn to a real size (width in mm, cm or in) starts at that size.
+
 A picture is cleared in rings one stepover apart, from the middle of each area outwards, ending on the wall for a clean edge (like the rectangle and circle spiral). Each level ramps in along its first ring, so the bit doesn't plunge straight down. Parts of the shape narrower than the bit stay uncut, and the plugin warns when that is more than a sliver. X0 Y0 is a corner or the centre of the whole picture, as in Height Map.
 
 ### Clearing strategy for pictures

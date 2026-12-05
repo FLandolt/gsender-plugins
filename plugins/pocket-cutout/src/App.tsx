@@ -4,7 +4,8 @@ import { lazy, Suspense, useDeferredValue, useMemo, useState } from "react";
 
 import { matchFeedPreset } from "@shared/feeds";
 import { ArcIcon, CircleIcon, ImageIcon, LineIcon, RectIcon, RotateCcw, RotateCw } from "@shared/icons";
-import { readPicture, toGray, type Gray } from "@shared/picture";
+import { readPicture, toGray } from "@shared/picture";
+import { isSvgFile, type LoadedPicture, readSvgPicture } from "@shared/vector";
 import PictureInput from "@shared/PictureInput";
 import { isStandalone } from "@shared/mockBridge";
 import PositionPicker from "@shared/PositionPicker";
@@ -32,14 +33,26 @@ const App = () => {
 	const [base, setBase] = useState<Params>(defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [picture, setPicture] = useState<{ name: string; gray: Gray } | null>(null);
+	const [picture, setPicture] = useState<LoadedPicture | null>(null);
 	const [pictureError, setPictureError] = useState<string | null>(null);
 	const onPicture = async (file: File) => {
+		if (isSvgFile(file)) {
+			try {
+				const loaded = await readSvgPicture(file);
+				setPicture(loaded);
+				setPictureError(null);
+				// An SVG drawn to a real size starts at that size.
+				if (loaded.svg?.widthMm) update({ sizeBy: "width", size: Number(loaded.svg.widthMm.toFixed(3)) });
+			} catch (err) {
+				setPictureError(err instanceof Error && err.message !== "" ? `Couldn't use that SVG: ${err.message}` : "Couldn't read that SVG.");
+			}
+			return;
+		}
 		try {
 			setPicture({ name: file.name, gray: toGray(await readPicture(file)) });
 			setPictureError(null);
 		} catch {
-			setPictureError("Couldn't read that picture. Try a PNG or JPG.");
+			setPictureError("Couldn't read that picture. Try an SVG, PNG or JPG.");
 		}
 	};
 
@@ -52,7 +65,7 @@ const App = () => {
 	const picturePlan = useMemo(
 		() =>
 			settled.shape === "picture" && picture && settled.size > 0 && settled.toolDiameter > 0 && settled.depth > 0 && settled.stepdown > 0 && settled.stepover > 0 && settled.stepover <= 1
-				? planPicturePocket(settled, picture.gray)
+				? planPicturePocket(settled, picture.gray, picture.svg)
 				: null,
 		[settled, picture],
 	);

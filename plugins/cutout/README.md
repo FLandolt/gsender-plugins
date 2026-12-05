@@ -35,6 +35,8 @@ npm run build --workspace plugins/cutout   # → plugins/cutout/ui
 
 Pick **Picture** as the shape to cut out the outline of a shape in an image. Upload the picture (colour works: it is turned to black and white), move the **threshold** until the black-and-white preview shows the shape in black, and switch on **Invert** if the shape is the light part. Set the picture's real size by width or height.
 
+**SVG files** are read as vectors, not pixels: the cut follows the drawing's exact curves and straight lines, with none of the stair steps a low-resolution picture gives. Every filled area counts (by its colour, through the same threshold and invert); strokes and text are left out, so convert text and lines to filled paths in your drawing program first. An SVG drawn to a real size (width in mm, cm or in) starts at that size.
+
 The bit runs one bit radius outside the shape (**Outside the line**, the shape is kept) or inside it (**Inside the line**, the shape is removed). Only the outer outlines are cut, so holes inside the shape stay and it comes out in one piece; separate shapes are cut one after another, each with its own tabs (**Tabs per outline**, spread evenly).
 
 X0 Y0 is a corner or the centre of the **whole picture**. Use the same picture, size and zero as in the Height Map plugin, and the cut lines up with the carving, so you can cut it free.

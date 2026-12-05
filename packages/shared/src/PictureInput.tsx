@@ -1,6 +1,7 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 
 import { type Gray, maskPreview, pictureSize } from "./picture";
+import type { SvgShape } from "./svg";
 import { FilePicker, Hint, lengthLabel, NumberField, OnOff, Segmented } from "./ui";
 import type { Units } from "./units";
 
@@ -39,17 +40,17 @@ const PictureInput = ({
 	onChange,
 	units,
 }: {
-	picture: { name: string; gray: Gray } | null;
+	picture: { name: string; gray: Gray; svg?: SvgShape } | null;
 	onFile: (file: File) => void;
 	value: PictureSettings;
 	onChange: (patch: Partial<PictureSettings>) => void;
 	units: Units;
 }) => {
 	const scale = units === "in" ? 25.4 : 1;
-	const size = picture && value.size > 0 ? pictureSize(picture.gray, value.sizeBy, value.size) : null;
+	const size = picture && value.size > 0 ? pictureSize(picture.svg ?? picture.gray, value.sizeBy, value.size) : null;
 	return (
 		<>
-			<FilePicker label="Choose a picture…" accept="image/*" fileName={picture?.name ?? null} onFile={onFile} />
+			<FilePicker label="Choose a picture…" accept="image/*,.svg" fileName={picture?.name ?? null} onFile={onFile} />
 			{picture && (
 				<>
 					<MaskPreview gray={picture.gray} threshold={value.threshold} invert={value.invert} />
@@ -72,7 +73,14 @@ const PictureInput = ({
 				</>
 			)}
 			<OnOff label="Invert: the light areas are the shape" value={value.invert} onChange={(invert) => onChange({ invert })} />
-			<Hint>Black in the preview is the shape. Colour pictures are turned to black and white first.</Hint>
+			{picture?.svg ? (
+				<Hint>
+					SVG: cut along its exact curves, not pixels. Each filled area counts by its colour, like a picture; lines and text are left out.
+					{picture.svg.notes.length > 0 && ` ${picture.svg.notes.join(" ")}`}
+				</Hint>
+			) : (
+				<Hint>Black in the preview is the shape. Colour pictures are turned to black and white first. For the smoothest edges use an SVG.</Hint>
+			)}
 			<div className="grid grid-cols-2 gap-3">
 				<Segmented
 					label="Set the size by"

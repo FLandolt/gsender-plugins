@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parsePath } from "@shared/path";
 import { toGray, type RawImage } from "@shared/picture";
+import { parseSvg } from "@shared/svg";
 
 import { generateGcode } from "./generate";
 import { check, defaultParams, type Params } from "./params";
@@ -82,3 +83,21 @@ describe("rings from the inside out", () => {
 	});
 });
 
+
+describe("SVG pocket", () => {
+	const svg = parseSvg(`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30"/></svg>`);
+	const p = job({ origin: "center" });
+	const plan = planPicturePocket(p, { w: 1, h: 1, v: new Float32Array(1) }, svg);
+	const segs = parsePath(generateGcode(p, { plan, name: "disc.svg" }));
+
+	it("the wall pass follows the true circle", () => {
+		const r = p.toolDiameter / 2;
+		const atDepth = segs.filter((s) => s.kind !== "rapid" && s.to.z < -4.99).map((s) => Math.hypot(s.to.x, s.to.y));
+		expect(Math.max(...atDepth)).toBeLessThanOrEqual(30 - r + 0.02);
+		expect(Math.max(...atDepth)).toBeGreaterThan(30 - r - 0.02);
+	});
+	it("clears it all", () => {
+		expect(plan.missed).toBeLessThan(0.02);
+		expect(plan.empty).toBe(false);
+	});
+});
