@@ -2,6 +2,7 @@ import { gcode } from "@sienci/gsender-plugin-sdk";
 import { useWorkspaceState } from "@sienci/gsender-plugin-sdk/react";
 import { lazy, Suspense, useDeferredValue, useMemo, useState } from "react";
 
+import { savePicture, usePersistentState, useSavedPicture } from "@shared/persist";
 import { matchFeedPreset } from "@shared/feeds";
 import { ArcIcon, CircleIcon, ImageIcon, LineIcon, RectIcon, RotateCcw, RotateCw } from "@shared/icons";
 import { readPicture, toGray } from "@shared/picture";
@@ -30,19 +31,20 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = useState<Params>(defaultParams);
+	const [base, setBase] = usePersistentState<Params>("pocket-cutout:params", defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [picture, setPicture] = useState<LoadedPicture | null>(null);
 	const [pictureError, setPictureError] = useState<string | null>(null);
-	const onPicture = async (file: File) => {
+	const onPicture = async (file: File, restoring = false) => {
 		if (isSvgFile(file)) {
 			try {
 				const loaded = await readSvgPicture(file);
 				setPicture(loaded);
 				setPictureError(null);
+				if (!restoring) void savePicture("pocket-cutout:picture", file);
 				// An SVG drawn to a real size starts at that size.
-				if (loaded.svg?.widthMm) update({ sizeBy: "width", size: Number(loaded.svg.widthMm.toFixed(3)) });
+				if (!restoring && loaded.svg?.widthMm) update({ sizeBy: "width", size: Number(loaded.svg.widthMm.toFixed(3)) });
 			} catch (err) {
 				setPictureError(err instanceof Error && err.message !== "" ? `Couldn't use that SVG: ${err.message}` : "Couldn't read that SVG.");
 			}
@@ -51,10 +53,13 @@ const App = () => {
 		try {
 			setPicture({ name: file.name, gray: toGray(await readPicture(file)) });
 			setPictureError(null);
+			if (!restoring) void savePicture("pocket-cutout:picture", file);
 		} catch {
 			setPictureError("Couldn't read that picture. Try an SVG, PNG or JPG.");
 		}
 	};
+	// Bring back the picture from last time (the settings come back with usePersistentState).
+	useSavedPicture("pocket-cutout:picture", (f) => void onPicture(f, true));
 
 	// gSender owns the unit system; mirror it rather than letting the user pick.
 	const params = useMemo<Params>(() => ({ ...base, units }), [base, units]);

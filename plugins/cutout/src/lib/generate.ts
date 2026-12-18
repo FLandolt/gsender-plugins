@@ -25,7 +25,7 @@ import { MM_PER_INCH } from "@shared/units";
 import { arcPoint, buildCircleOutline, buildOutline, type Outline, reverseOutline } from "./outline";
 import type { Params } from "./params";
 import { type PictureOutlines, ringOutline } from "./picture";
-import { placeTabs, placeTabsEvenly, type TabSpan } from "./tabs";
+import { placeTabs, placeTabsAt, placeTabsEvenly, pointOnOutline, type TabSpan } from "./tabs";
 
 /** A step of the path. With `arc`, an arc from the previous move around that centre. */
 export type Move = { x: number; y: number; z: number; s?: number; arc?: { cx: number; cy: number; cw: boolean } };
@@ -63,13 +63,24 @@ export const toolOutlines = (p: Params, picture?: PictureOutlines): Outline[] =>
 	return (picture?.rings ?? []).map((ring) => (wantCcw ? ringOutline(ring) : reverseOutline(ringOutline(ring))));
 };
 
-/** Tabs along the path, in the path's own direction. */
+/** Tabs spread automatically along the path, in the path's own direction. */
 export const tabSpans = (p: Params, outline: Outline): { spans: TabSpan[]; skippedSides: number } => {
 	if (!p.tabs.enabled) return { spans: [], skippedSides: 0 };
 	return p.shape !== "rectangle"
 		? placeTabsEvenly(outline.length, p.tabs.perSide, p.tabs.length)
 		: placeTabs(outline.sides, p.tabs.perSide, p.tabs.length);
 };
+
+/** The tabs on every path: spread automatically, or where the user put them. */
+export const allTabSpans = (p: Params, outlines: Outline[]): { spans: TabSpan[]; skippedSides: number }[] => {
+	if (!p.tabs.enabled) return outlines.map(() => ({ spans: [], skippedSides: 0 }));
+	if (p.tabs.placement === "manual") return placeTabsAt(outlines, p.tabs.points, p.tabs.length);
+	return outlines.map((o) => tabSpans(p, o));
+};
+
+/** The centres of the automatic tabs, as points to start a manual layout from. */
+export const autoTabPoints = (p: Params, outlines: Outline[]): { x: number; y: number }[] =>
+	outlines.flatMap((o) => tabSpans({ ...p, tabs: { ...p.tabs, enabled: true } }, o).spans.map((t) => pointOnOutline(o, (t.start + t.end) / 2)));
 
 /** Horizontal run of a tab's sloped side: 45° (as long as it is tall), at most half the tab. */
 const tabRun = (t: TabSpan, height: number): number => Math.min(height, (t.end - t.start) / 2);
@@ -249,10 +260,13 @@ export const generateGcode = (p: Params, picture?: PictureOutlines & { name?: st
 
 	const outlines = toolOutlines(p, picture);
 	const warnings: string[] = [];
-	const jobs = outlines.map((outline) => ({ outline, ...tabSpans(p, outline) }));
+	const manual = p.tabs.placement === "manual";
+	const placed = allTabSpans(p, outlines);
+	const jobs = outlines.map((outline, k) => ({ outline, ...placed[k] }));
 	const skipped = jobs.reduce((n, j) => n + j.skippedSides, 0);
 	const tabCount = jobs.reduce((n, j) => n + j.spans.length, 0);
-	if (p.tabs.enabled && skipped > 0)
+	if (p.tabs.enabled && manual && skipped > 0) warnings.push(`${skipped} tab(s) sit on a path too short to hold a ${fmt(p.tabs.length, 1)} mm tab.`);
+	if (p.tabs.enabled && !manual && skipped > 0)
 		warnings.push(
 			p.shape === "circle"
 				? `${p.tabs.perSide} tab(s) of ${fmt(p.tabs.length, 1)} mm don't fit around the circle.`
@@ -260,7 +274,7 @@ export const generateGcode = (p: Params, picture?: PictureOutlines & { name?: st
 					? `${p.tabs.perSide} tab(s) of ${fmt(p.tabs.length, 1)} mm don't fit around ${jobs.filter((j) => j.skippedSides > 0).length === 1 && jobs.length === 1 ? "the outline" : "some of the outlines"}.`
 					: `${skipped} side(s) are too short for ${p.tabs.perSide} tab(s) of ${fmt(p.tabs.length, 1)} mm and have none.`,
 		);
-	if (p.tabs.enabled && outlines.length > 0 && jobs.some((j) => j.spans.length === 0))
+	if (p.tabs.enabled && outlines.length > 0 && !(manual && p.tabs.points.length === 0) && jobs.some((j) => j.spans.length === 0))
 		warnings.push(jobs.length > 1 ? "Some outlines get no tabs — those pieces will come loose." : "No tabs fit — the cut-out piece will come loose.");
 
 	// Shift from shape-centred to machine coordinates. A circle is zeroed like its bounding

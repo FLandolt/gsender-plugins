@@ -2,6 +2,7 @@ import { gcode } from "@sienci/gsender-plugin-sdk";
 import { useWorkspaceState } from "@sienci/gsender-plugin-sdk/react";
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
+import { savePicture, usePersistentState, useSavedPicture } from "@shared/persist";
 import { CutSection, StepoverDiagram } from "@shared/diagrams";
 import { matchFeedPreset } from "@shared/feeds";
 import { isStandalone } from "@shared/mockBridge";
@@ -50,7 +51,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = useState<Params>(defaultParams);
+	const [base, setBase] = usePersistentState<Params>("heightmap:params", defaultParams);
 	const params = useMemo<Params>(() => ({ ...base, units }), [base, units]);
 	const update = (patch: Partial<Params>) => setBase((b) => ({ ...b, ...patch }));
 	const shown = (mm: number) => Number((mm / scale).toFixed(4));
@@ -64,15 +65,18 @@ const App = () => {
 	const [status, setStatus] = useState<Status>(null);
 	const [busy, setBusy] = useState(false);
 
-	const onPicture = async (file: File) => {
+	const onPicture = async (file: File, restoring = false) => {
 		try {
 			const raw = await readPicture(file);
 			setPicture({ name: file.name, gray: toGray(raw) });
 			setPictureError(null);
+			if (!restoring) void savePicture("heightmap:picture", file);
 		} catch {
 			setPictureError("Couldn't read that picture. Try a PNG or JPG.");
 		}
 	};
+	// Bring back the picture from last time (the settings come back with usePersistentState).
+	useSavedPicture("heightmap:picture", (f) => void onPicture(f, true));
 
 	const problems = useMemo(() => check(params), [params]);
 	const blank = hasBlank(params);

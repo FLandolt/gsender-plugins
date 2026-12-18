@@ -2,6 +2,7 @@ import { gcode } from "@sienci/gsender-plugin-sdk";
 import { useWorkspaceState } from "@sienci/gsender-plugin-sdk/react";
 import { lazy, Suspense, useDeferredValue, useMemo, useState } from "react";
 
+import { usePersistentState } from "@shared/persist";
 import { matchFeedPreset } from "@shared/feeds";
 import { isStandalone } from "@shared/mockBridge";
 import { formatMinutes, jobStats } from "@shared/stats";
@@ -27,7 +28,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = useState<Params>(defaultParams);
+	const [base, setBase] = usePersistentState<Params>("hole-pattern:params", defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
 

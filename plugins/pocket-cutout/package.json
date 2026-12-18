@@ -14,7 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@sienci/gsender-plugin-sdk": "^0.2.1",
+    "@sienci/gsender-plugin-sdk": "^0.3.0",
     "@sienci/gviewer": "^0.1.28",
     "clipper-lib": "^6.4.2",
     "react": "^19.0.0",

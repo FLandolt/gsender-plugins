@@ -63,6 +63,10 @@ export type Params = {
 		length: number;
 		/** Height of the tab above the bottom of the cut, mm. */
 		height: number;
+		/** `auto` spreads them (perSide); `manual` puts one at each of `points`. */
+		placement: "auto" | "manual";
+		/** Manual tabs: where they were put, mm around the shape's centre (each snaps to the nearest path). */
+		points: { x: number; y: number }[];
 	};
 };
 
@@ -90,7 +94,7 @@ export const defaultParams = (): Params => ({
 	safeZ: 5,
 	spindleDwell: 2,
 	useArcs: true,
-	tabs: { enabled: true, shape: "trapezoid", perSide: 1, length: 8, height: 3 },
+	tabs: { enabled: true, shape: "trapezoid", perSide: 1, length: 8, height: 3, placement: "auto", points: [] },
 });
 
 export type Problems = { errors: string[]; warnings: string[] };
@@ -127,7 +131,9 @@ export const check = (p: Params): Problems => {
 		);
 
 	if (p.tabs.enabled) {
-		if (p.tabs.perSide < 1 || !Number.isInteger(p.tabs.perSide)) errors.push(round || picture ? "The number of tabs must be a whole number of at least 1." : "Tabs per side must be a whole number of at least 1.");
+		if (p.tabs.placement === "manual") {
+			if (p.tabs.points.length === 0) warnings.push("No tabs placed yet — click on the path in the Tabs view, or the piece will come loose.");
+		} else if (p.tabs.perSide < 1 || !Number.isInteger(p.tabs.perSide)) errors.push(round || picture ? "The number of tabs must be a whole number of at least 1." : "Tabs per side must be a whole number of at least 1.");
 		if (p.tabs.length <= 0 || p.tabs.height <= 0) errors.push("Tab length and height must be greater than 0.");
 		if (p.depth > 0 && p.tabs.height >= p.depth) warnings.push("Tab height is as tall as the cut — nothing would be cut through.");
 	}

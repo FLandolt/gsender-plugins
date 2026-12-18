@@ -61,6 +61,15 @@ const handle = (
 			download(gcode ?? "", filename);
 			return { ok: true, result: { name: filename } };
 		}
+		case "storage:get":
+		case "storage:get:all":
+			// The harness keeps nothing itself: the plugins' localStorage copy covers it (see persist.ts).
+			return { ok: true, result: null };
+		case "storage:set":
+		case "storage:set:all":
+		case "storage:delete":
+		case "storage:clear":
+			return { ok: true, result: null };
 		default:
 			return { ok: false, error: `Unhandled bridge request: ${request.type}` };
 	}

@@ -3,6 +3,7 @@ import { useWorkspaceState } from "@sienci/gsender-plugin-sdk/react";
 import type opentype from "opentype.js";
 import { type CSSProperties, lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 
+import { usePersistentState } from "@shared/persist";
 import { FEED_PRESETS } from "@shared/feeds";
 import { ImageIcon, ShapesIcon, TextIcon } from "@shared/icons";
 import { isStandalone } from "@shared/mockBridge";
@@ -58,7 +59,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = useState<Params>(defaultParams);
+	const [base, setBase] = usePersistentState<Params>("vcarve:params", defaultParams);
 	const params = useMemo<Params>(() => ({ ...base, units }), [base, units]);
 	const update = (patch: Partial<Params>) => setBase((b) => ({ ...b, ...patch }));
 	const shown = (mm: number) => Number((mm / scale).toFixed(4));

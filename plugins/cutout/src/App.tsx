@@ -2,6 +2,7 @@ import { gcode } from "@sienci/gsender-plugin-sdk";
 import { useWorkspaceState } from "@sienci/gsender-plugin-sdk/react";
 import { lazy, Suspense, useDeferredValue, useMemo, useState } from "react";
 
+import { savePicture, usePersistentState, useSavedPicture } from "@shared/persist";
 import { matchFeedPreset } from "@shared/feeds";
 import { isStandalone } from "@shared/mockBridge";
 import { formatMinutes, jobStats } from "@shared/stats";
@@ -11,14 +12,15 @@ import { isSvgFile, type LoadedPicture, readSvgPicture } from "@shared/vector";
 import PictureInput from "@shared/PictureInput";
 import PositionPicker from "@shared/PositionPicker";
 import { CutSection, passCount, TabDiagram } from "@shared/diagrams";
-import PluginLayout, { PreviewPlaceholder, primaryBtn, StatRow, type Step } from "@shared/PluginLayout";
+import PluginLayout, { PreviewPlaceholder, primaryBtn, secondaryBtn, StatRow, type Step } from "@shared/PluginLayout";
 import { POSITION_NAMES } from "@shared/position";
 import { BLANK_MESSAGE, hasBlank, Hint, lengthLabel, More, Notices, NumberField, OnOff, Segmented, SliderField, SpeedPresets, Stepper, Summary } from "@shared/ui";
 import { type Units, unitsScale } from "@shared/units";
 
-import { generateGcode } from "./lib/generate";
+import { allTabSpans, autoTabPoints, generateGcode, toolOutlines } from "./lib/generate";
 import { check, defaultParams, type Params } from "./lib/params";
 import { pictureOutlines } from "./lib/picture";
+import TabEditor from "./TabEditor";
 
 const ToolpathView = lazy(() => import("@shared/ToolpathView"));
 
@@ -29,19 +31,20 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = useState<Params>(defaultParams);
+	const [base, setBase] = usePersistentState<Params>("cutout:params", defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [picture, setPicture] = useState<LoadedPicture | null>(null);
 	const [pictureError, setPictureError] = useState<string | null>(null);
-	const onPicture = async (file: File) => {
+	const onPicture = async (file: File, restoring = false) => {
 		if (isSvgFile(file)) {
 			try {
 				const loaded = await readSvgPicture(file);
 				setPicture(loaded);
 				setPictureError(null);
+				if (!restoring) void savePicture("cutout:picture", file);
 				// An SVG drawn to a real size starts at that size.
-				if (loaded.svg?.widthMm) update({ sizeBy: "width", size: Number(loaded.svg.widthMm.toFixed(3)) });
+				if (!restoring && loaded.svg?.widthMm) update({ sizeBy: "width", size: Number(loaded.svg.widthMm.toFixed(3)) });
 			} catch (err) {
 				setPictureError(err instanceof Error && err.message !== "" ? `Couldn't use that SVG: ${err.message}` : "Couldn't read that SVG.");
 			}
@@ -50,10 +53,13 @@ const App = () => {
 		try {
 			setPicture({ name: file.name, gray: toGray(await readPicture(file)) });
 			setPictureError(null);
+			if (!restoring) void savePicture("cutout:picture", file);
 		} catch {
 			setPictureError("Couldn't read that picture. Try an SVG, PNG or JPG.");
 		}
 	};
+	// Bring back the picture from last time (the settings come back with usePersistentState).
+	useSavedPicture("cutout:picture", (f) => void onPicture(f, true));
 
 	// gSender owns the unit system; mirror it rather than letting the user pick.
 	const params = useMemo<Params>(() => ({ ...base, units }), [base, units]);
@@ -85,6 +91,11 @@ const App = () => {
 		[params, problems, outlines, settled, isPicture, picture, pictureProblems.length],
 	);
 	const code = result?.gcode ?? "";
+	// The paths seen from above, for placing tabs by hand.
+	const shapeOk = isPicture ? !!outlines && outlines.rings.length > 0 : params.toolDiameter > 0 && (params.shape === "circle" ? params.diameter > params.toolDiameter * (params.mode === "hole" ? 1 : 0) : params.width > 0 && params.height > 0 && (params.mode === "part" || (params.width > params.toolDiameter && params.height > params.toolDiameter)));
+	const topPaths = useMemo(() => (shapeOk ? toolOutlines(isPicture ? settled : params, outlines ?? undefined) : []), [shapeOk, isPicture, settled, params, outlines]);
+	const topSpans = useMemo(() => allTabSpans(params, topPaths).map((j) => j.spans), [params, topPaths]);
+	const autoPlace = () => updateTabs({ placement: "manual", points: autoTabPoints(params, topPaths) });
 	const warnings = [...problems.warnings, ...(result?.warnings ?? [])];
 	const previewCode = useDeferredValue(code);
 	const stats = useMemo(() => (code ? jobStats(code) : null), [code]);
@@ -124,7 +135,7 @@ const App = () => {
 	const errors = [...(blank ? [BLANK_MESSAGE] : []), ...pictureProblems, ...problems.errors];
 	const pictureSize = outlines ? { width: outlines.width, height: outlines.height } : null;
 	const has = (...keys: (keyof Params)[]) => keys.some((k) => !(Number(params[k]) > 0));
-	const tabsBad = params.tabs.enabled && (!(params.tabs.length > 0) || !(params.tabs.height > 0) || !(params.tabs.perSide >= 1) || (params.depth > 0 && params.tabs.height >= params.depth));
+	const tabsBad = params.tabs.enabled && (!(params.tabs.length > 0) || !(params.tabs.height > 0) || (params.tabs.placement === "auto" && !(params.tabs.perSide >= 1)) || (params.depth > 0 && params.tabs.height >= params.depth));
 
 	const steps: Step[] = [
 		{
@@ -138,7 +149,7 @@ const App = () => {
 						value={params.shape}
 						onChange={(shape) =>
 							// A circle or picture wants a few tabs around it; a rectangle one per side.
-							setBase((b) => ({ ...b, shape, tabs: { ...b.tabs, perSide: shape === "rectangle" ? 1 : 4 } }))
+							setBase((b) => ({ ...b, shape, tabs: { ...b.tabs, perSide: shape === "rectangle" ? 1 : 4, points: shape === b.shape ? b.tabs.points : [] } }))
 						}
 						options={[
 							{ value: "rectangle", label: "Rectangle", icon: <RectIcon /> },
@@ -230,7 +241,43 @@ const App = () => {
 									{ value: "rectangular", label: "Rectangular" },
 								]}
 							/>
-							<Stepper label={round ? "Number of tabs" : isPicture ? "Tabs per outline" : "Tabs per side"} value={params.tabs.perSide} max={isPicture ? 12 : round ? 8 : 4} onChange={(perSide) => updateTabs({ perSide })} />
+							<Segmented
+								label="Where"
+								value={params.tabs.placement}
+								onChange={(placement) =>
+									// Starting by hand from nothing: begin with the automatic layout to move around.
+									placement === "manual" && params.tabs.points.length === 0 ? autoPlace() : updateTabs({ placement })
+								}
+								options={[
+									{ value: "auto", label: "Spread evenly" },
+									{ value: "manual", label: "Where I click" },
+								]}
+							/>
+							{params.tabs.placement === "auto" ? (
+								<Stepper label={round ? "Number of tabs" : isPicture ? "Tabs per outline" : "Tabs per side"} value={params.tabs.perSide} max={isPicture ? 12 : round ? 8 : 4} onChange={(perSide) => updateTabs({ perSide })} />
+							) : topPaths.length > 0 ? (
+								<>
+									<TabEditor
+										outlines={topPaths}
+										spans={topSpans}
+										points={params.tabs.points}
+										onChange={(points) => updateTabs({ points })}
+										picture={isPicture && picture && outlines ? { gray: picture.gray, threshold: settled.threshold, invert: settled.invert, width: outlines.width, height: outlines.height } : undefined}
+									/>
+									<Hint>Click the path to add a tab, drag a tab to move it, hold it (or right-click) to remove it. {params.tabs.points.length} tab{params.tabs.points.length === 1 ? "" : "s"} placed.</Hint>
+									<div className="grid grid-cols-2 gap-3">
+										<button type="button" className={secondaryBtn} onClick={autoPlace}>
+											Auto-place tabs
+										</button>
+										<button type="button" className={secondaryBtn} disabled={params.tabs.points.length === 0} onClick={() => updateTabs({ points: [] })}>
+											Clear all
+										</button>
+									</div>
+									<Stepper label={`${round ? "Number of tabs" : isPicture ? "Tabs per outline" : "Tabs per side"} for Auto-place`} value={params.tabs.perSide} max={isPicture ? 12 : round ? 8 : 4} onChange={(perSide) => updateTabs({ perSide })} />
+								</>
+							) : (
+								<Hint>Set up the shape first; then the path shows here to click tabs onto.</Hint>
+							)}
 							<div className="grid grid-cols-2 gap-3">
 								{len(params.tabs.shape === "trapezoid" ? "Tab length (base)" : "Tab length", params.tabs.length, (length) => updateTabs({ length }), true)}
 								{len("Tab height", params.tabs.height, (height) => updateTabs({ height }), true)}
@@ -300,7 +347,7 @@ const App = () => {
 							["Cut", params.mode === "hole" ? "Inside the line" : "Outside the line"],
 							["Bit", `Ø ${lengthLabel(params.toolDiameter, units)}`],
 							["Depth", `${lengthLabel(params.depth, units)}${passCount(params.depth, params.stepdown) ? ` in ${passCount(params.depth, params.stepdown)} passes` : ""}`],
-							["Tabs", params.tabs.enabled ? `${round ? params.tabs.perSide : isPicture ? `${params.tabs.perSide} per outline` : params.tabs.perSide * 4} × ${params.tabs.shape}, ${lengthLabel(params.tabs.length, units)} × ${lengthLabel(params.tabs.height, units)}` : "None"],
+							["Tabs", params.tabs.enabled && params.tabs.placement === "manual" ? `${params.tabs.points.length} placed by hand, ${params.tabs.shape}, ${lengthLabel(params.tabs.length, units)} × ${lengthLabel(params.tabs.height, units)}` : params.tabs.enabled ? `${round ? params.tabs.perSide : isPicture ? `${params.tabs.perSide} per outline` : params.tabs.perSide * 4} × ${params.tabs.shape}, ${lengthLabel(params.tabs.length, units)} × ${lengthLabel(params.tabs.height, units)}` : "None"],
 							["Zero", POSITION_NAMES[params.origin]],
 							["Feed / plunge", `${shown(params.feedrate)} / ${shown(params.plungeRate)} ${units}/min`],
 							["Spindle", `${params.spindleRpm} RPM`],

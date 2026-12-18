@@ -18,6 +18,7 @@ opening or a part — with an adjustable corner radius (rectangles) and holding 
 - **No plunge** – the bit ramps down along the outline, one stepdown per lap,
   then runs one flat lap at full depth.
 - **Tabs** – 1–4 per straight side (on a circle: 1–8 tabs spread evenly around it), with length and height. Choose **trapezoid**
+- **Tabs where you click** – switch *Where* to **Where I click** for a top view of the path: click it to add a tab, drag a tab to slide it along, hold it (or right-click) to remove it. **Auto-place tabs** starts from the even layout; **Clear all** starts over.
   (default: sloped sides at up to 45°, so the bit climbs over them, easier on the
   cutter; length is measured at the base) or **rectangular** (vertical sides). Sides too short for
   them are skipped, with a warning.
@@ -37,6 +38,6 @@ Pick **Picture** as the shape to cut out the outline of a shape in an image. Upl
 
 **SVG files** are read as vectors, not pixels: the cut follows the drawing's exact curves and straight lines, with none of the stair steps a low-resolution picture gives. Every filled area counts (by its colour, through the same threshold and invert); strokes and text are left out, so convert text and lines to filled paths in your drawing program first. An SVG drawn to a real size (width in mm, cm or in) starts at that size.
 
-The bit runs one bit radius outside the shape (**Outside the line**, the shape is kept) or inside it (**Inside the line**, the shape is removed). Only the outer outlines are cut, so holes inside the shape stay and it comes out in one piece; separate shapes are cut one after another, each with its own tabs (**Tabs per outline**, spread evenly).
+The bit runs one bit radius outside the shape (**Outside the line**, the shape is kept) or inside it (**Inside the line**, the shape is removed). Only the outer outlines are cut, so holes inside the shape stay and it comes out in one piece; separate shapes are cut one after another, each with its own tabs (**Tabs per outline**, spread evenly, or placed by hand). The traced outline is evened out before it is cut, so the pixel steps of the picture don't make the machine zigzag.
 
 X0 Y0 is a corner or the centre of the **whole picture**. Use the same picture, size and zero as in the Height Map plugin, and the cut lines up with the carving, so you can cut it free.

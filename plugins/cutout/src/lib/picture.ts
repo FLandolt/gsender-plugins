@@ -14,7 +14,7 @@
  * circle outlines, so zeroing works the same way.
  */
 
-import { distanceToOutside, type Gray, type Grid, outerRings, pictureSize, type Pt, ringArea, ringsToMm, shapeMask, simplifyRing, traceContours } from "@shared/picture";
+import { distanceToOutside, fairRing, type Gray, type Grid, outerRings, pictureSize, type Pt, ringArea, ringsToMm, shapeMask, simplifyRing, traceContours } from "@shared/picture";
 
 import type { SvgShape } from "@shared/svg";
 import { vectorField, vectorRegion } from "@shared/vector";
@@ -51,8 +51,12 @@ export const pictureOutlines = (p: Params, gray: Gray, svg?: SvgShape): PictureO
 		rc = r / grid.cell;
 		field = rasterField(p, grid, mask, rc);
 	}
+	// The larger of a picture pixel and a grid cell, mm: the size of the steps in the traced outline.
+	const px = Math.max(grid.cell, svg ? 0 : width / gray.w);
 	const rings = outerRings(ringsToMm(grid, traceContours(field, grid.w, grid.h)))
-		.map((ring) => simplifyRing(ring, grid.cell * (svg ? 0.05 : 0.15)))
+		// A pixel picture's outline is evened out first: its pixel steps would make the path zigzag
+		// (see fairRing). The smoothing reaches over a few pixels of the picture or cells of the grid.
+		.map((ring) => (svg ? simplifyRing(ring, grid.cell * 0.05) : simplifyRing(fairRing(ring, grid.cell, { sigma: 3 * px, maxShift: 0.6 * px }), Math.min(0.15 * px, 0.05))))
 		// Specks smaller than the bit are left out.
 		.filter((ring) => ring.length >= 3 && Math.abs(ringArea(ring)) > p.toolDiameter * p.toolDiameter * 0.25)
 		.map((ring) => {

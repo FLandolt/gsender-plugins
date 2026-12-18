@@ -324,6 +324,72 @@ export const traceContours = (f: Float32Array, w: number, h: number, near?: Arra
 /** Contour rings from cell units to mm. */
 export const ringsToMm = (g: Grid, rings: Pt[][]): Pt[][] => rings.map((r) => r.map((p) => ({ x: g.x0 + p.x * g.cell, y: g.y0 + p.y * g.cell })));
 
+/**
+ * Evens out a traced outline. Marching squares on a distance field of a pixel picture leave a wobble
+ * (up to half a pixel or so, a few pixels long): invisible in a preview, but a simplified path then
+ * zigzags from one wobble to the next, and the machine changes direction at every vertex and runs
+ * rough. The ring is resampled every `spacing` mm and smoothed with a Gaussian `sigma` mm wide, each
+ * point moving at most `maxShift` mm. Sharp corners (a turn of more than `cornerDeg` over a couple of
+ * samples) stay where they are, and the smoothing doesn't reach across them.
+ */
+export const fairRing = (ring: Pt[], spacing: number, o: { sigma?: number; maxShift?: number; cornerDeg?: number } = {}): Pt[] => {
+	if (ring.length < 4 || !(spacing > 0)) return ring;
+	const sigma = o.sigma ?? spacing * 3;
+	const maxShift = o.maxShift ?? spacing * 0.6;
+	// Resample at an even spacing, so the filter weighs every stretch alike.
+	let perimeter = 0;
+	for (let i = 0; i < ring.length; i += 1) perimeter += Math.hypot(ring[(i + 1) % ring.length].x - ring[i].x, ring[(i + 1) % ring.length].y - ring[i].y);
+	const n = Math.max(8, Math.round(perimeter / spacing));
+	if (n > 200000) return ring;
+	const step = perimeter / n;
+	const base: Pt[] = [];
+	let seg = 0, segStart = 0;
+	for (let k = 0; k < n; k += 1) {
+		const at = k * step;
+		let a = ring[seg], b = ring[(seg + 1) % ring.length], len = Math.hypot(b.x - a.x, b.y - a.y);
+		while (segStart + len < at && seg < ring.length - 1) {
+			segStart += len;
+			seg += 1;
+			a = ring[seg];
+			b = ring[(seg + 1) % ring.length];
+			len = Math.hypot(b.x - a.x, b.y - a.y);
+		}
+		const t = len > 0 ? Math.min(1, Math.max(0, (at - segStart) / len)) : 0;
+		base.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+	}
+	// Corners: the direction turns sharply across a couple of samples. Only the sharpest sample of a
+	// run is kept as the corner.
+	const cornerCos = Math.cos(((o.cornerDeg ?? 50) * Math.PI) / 180);
+	const turn = new Float64Array(n);
+	for (let i = 0; i < n; i += 1) {
+		const p = base[(i - 2 + n) % n], q = base[i], r = base[(i + 2) % n];
+		const ux = q.x - p.x, uy = q.y - p.y, vx = r.x - q.x, vy = r.y - q.y;
+		const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+		turn[i] = lu > 0 && lv > 0 ? (ux * vx + uy * vy) / (lu * lv) : 1;
+	}
+	const pinned = new Uint8Array(n);
+	for (let i = 0; i < n; i += 1)
+		if (turn[i] < cornerCos && turn[i] <= turn[(i - 1 + n) % n] && turn[i] < turn[(i + 1) % n]) pinned[i] = 1;
+	const reach = Math.max(1, Math.ceil((2.5 * sigma) / step));
+	const weights = Array.from({ length: reach + 1 }, (_, k) => Math.exp(-((k * step) ** 2) / (2 * sigma * sigma)));
+	return base.map((p, i) => {
+		if (pinned[i]) return p;
+		let sx = p.x, sy = p.y, sw = 1;
+		for (const dir of [-1, 1]) {
+			for (let k = 1; k <= Math.min(reach, Math.floor((n - 1) / 2)); k += 1) {
+				const j = (i + dir * k + n) % n, w = weights[k];
+				sx += w * base[j].x;
+				sy += w * base[j].y;
+				sw += w;
+				if (pinned[j]) break;
+			}
+		}
+		const x = sx / sw, y = sy / sw;
+		const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy);
+		return d > maxShift ? { x: p.x + (dx * maxShift) / d, y: p.y + (dy * maxShift) / d } : { x, y };
+	});
+};
+
 /** Douglas–Peucker on an open polyline. */
 export const simplifyLine = (pts: Pt[], tol: number): Pt[] => {
 	if (pts.length < 3) return pts;
