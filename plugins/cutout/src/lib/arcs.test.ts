@@ -8,7 +8,7 @@ import { buildOutline, reverseOutline } from "./outline";
 import { defaultParams, type Params } from "./params";
 
 /** The defaults with a depth filled in (the plugin starts at 0 so the user has to enter one). */
-const testDefaults = (): Params => ({ ...defaultParams(), depth: 19 });
+const testDefaults = (): Params => ({ ...defaultParams(), depth: 19, stepdown: 2 });
 
 const job = (patch: Partial<Params> = {}): Params => ({ ...testDefaults(), cornerRadius: 6, ...patch });
 const noTabs = { ...testDefaults().tabs, enabled: false };

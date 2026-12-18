@@ -30,7 +30,7 @@ describe("picture pocket", () => {
 	const segs = parsePath(gcode);
 
 	it("cuts in levels no deeper than the stepdown", () => {
-		expect(plan.passes.map((pass) => pass.depth)).toEqual([5 / 3, 10 / 3, 5]);
+		expect(plan.passes.map((pass) => pass.depth)).toEqual([1.25, 2.5, 3.75, 5]);
 	});
 	it("keeps the whole bit inside the shape", () => {
 		const r = p.toolDiameter / 2;

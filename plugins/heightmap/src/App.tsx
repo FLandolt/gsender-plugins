@@ -51,7 +51,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = usePersistentState<Params>("heightmap:params", defaultParams);
+	const [base, setBase, resetBase] = usePersistentState<Params>("heightmap:params", defaultParams);
 	const params = useMemo<Params>(() => ({ ...base, units }), [base, units]);
 	const update = (patch: Partial<Params>) => setBase((b) => ({ ...b, ...patch }));
 	const shown = (mm: number) => Number((mm / scale).toFixed(4));
@@ -298,8 +298,18 @@ const App = () => {
 
 	const showMap = view === "map" || !previewCode;
 
+	/** Start over: every setting back to its default, and no picture. */
+	const startOver = () => {
+		resetBase();
+		setStatus(null);
+		setPicture(null);
+		setPictureError(null);
+		void savePicture("heightmap:picture", null);
+	};
+
 	return (
 		<PluginLayout
+			onReset={startOver}
 			title="Height Map"
 			intro="Carves a picture or height map into stepped levels. Z0 = top of stock."
 			steps={steps}

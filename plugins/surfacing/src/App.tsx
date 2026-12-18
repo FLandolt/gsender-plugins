@@ -28,7 +28,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = usePersistentState<Params>("surfacing:params", defaultParams);
+	const [base, setBase, resetBase] = usePersistentState<Params>("surfacing:params", defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
 
@@ -213,8 +213,15 @@ const App = () => {
 		},
 	];
 
+	/** Start over: every setting back to its default. */
+	const startOver = () => {
+		resetBase();
+		setStatus(null);
+	};
+
 	return (
 		<PluginLayout
+			onReset={startOver}
 			title="Surfacing"
 			intro="Faces a rectangular area. Z0 = top of stock."
 			steps={steps}

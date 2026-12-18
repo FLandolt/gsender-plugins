@@ -59,7 +59,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = usePersistentState<Params>("vcarve:params", defaultParams);
+	const [base, setBase, resetBase] = usePersistentState<Params>("vcarve:params", defaultParams);
 	const params = useMemo<Params>(() => ({ ...base, units }), [base, units]);
 	const update = (patch: Partial<Params>) => setBase((b) => ({ ...b, ...patch }));
 	const shown = (mm: number) => Number((mm / scale).toFixed(4));
@@ -446,8 +446,20 @@ const App = () => {
 		},
 	];
 
+	/** Start over: every setting back to its default, and no loaded files. */
+	const startOver = () => {
+		resetBase();
+		setStatus(null);
+		setCustom(null);
+		setSvg(null);
+		setImage(null);
+		setAssetError(null);
+		setVersion((v) => v + 1);
+	};
+
 	return (
 		<PluginLayout
+			onReset={startOver}
 			title="V-Carve"
 			intro="Carves text, shapes and pictures with a V-bit: deeper where the shape is wide. Z0 = top of stock."
 			steps={steps}

@@ -31,7 +31,7 @@ const App = () => {
 	const units: Units = workspace?.units === "in" ? "in" : "mm";
 	const scale = unitsScale(units);
 
-	const [base, setBase] = usePersistentState<Params>("pocket-cutout:params", defaultParams);
+	const [base, setBase, resetBase] = usePersistentState<Params>("pocket-cutout:params", defaultParams);
 	const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [picture, setPicture] = useState<LoadedPicture | null>(null);
@@ -320,8 +320,18 @@ const App = () => {
 		},
 	];
 
+	/** Start over: every setting back to its default, and no picture. */
+	const startOver = () => {
+		resetBase();
+		setStatus(null);
+		setPicture(null);
+		setPictureError(null);
+		void savePicture("pocket-cutout:picture", null);
+	};
+
 	return (
 		<PluginLayout
+			onReset={startOver}
 			title="Pocket Cutout"
 			intro="Clears a rectangular, round or picture-shaped pocket. Z0 = top of stock."
 			steps={steps}

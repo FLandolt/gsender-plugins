@@ -85,7 +85,7 @@ describe("plan", () => {
 		expect(plan.share[1]).toBeLessThan(0.55);
 	});
 	it("cuts in passes no deeper than the stepdown, down to the full depth", () => {
-		expect(plan.passes.map((pass) => pass.depth)).toEqual([2, 4, 6]);
+		expect(plan.passes.map((pass) => pass.depth)).toEqual([1.5, 3, 4.5, 6]);
 	});
 
 	it("three bands of grey give three levels in about equal parts", () => {

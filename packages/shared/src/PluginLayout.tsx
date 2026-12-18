@@ -68,6 +68,7 @@ const PluginLayout = ({
 	notices,
 	actions,
 	status,
+	onReset,
 }: {
 	title: string;
 	intro: string;
@@ -82,8 +83,18 @@ const PluginLayout = ({
 	/** The main buttons (Load to gSender, …), at the right of the bottom bar. */
 	actions: ReactNode;
 	status?: Status;
+	/** Puts every setting back to its default (a "Start over" button in the header, which asks twice). */
+	onReset?: () => void;
 }) => {
 	const [index, setIndex] = useState(0);
+	// The first click arms the button for a few seconds; a second one resets. (A confirm() dialog
+	// may be blocked inside gSender's plugin frame.)
+	const [armed, setArmed] = useState(false);
+	useEffect(() => {
+		if (!armed) return;
+		const t = setTimeout(() => setArmed(false), 3000);
+		return () => clearTimeout(t);
+	}, [armed]);
 	const [showCode, setShowCode] = useState(false);
 	const scroller = useRef<HTMLDivElement>(null);
 	const tabs = useRef<HTMLElement>(null);
@@ -108,6 +119,21 @@ const PluginLayout = ({
 				<p className="m-0 min-w-0 truncate text-[13px] text-gray-500 dark:text-slate-400" title={intro}>
 					{intro}
 				</p>
+				{onReset && (
+					<button
+						type="button"
+						onClick={() => {
+							if (!armed) return setArmed(true);
+							setArmed(false);
+							setIndex(0);
+							onReset();
+						}}
+						title="Put every setting back to its default and remove the picture"
+						className={`ml-auto shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition ${armed ? "border-red-600 bg-red-600 text-white" : "border-gray-200 bg-paper text-gray-600 hover:border-gray-900 hover:text-gray-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-300"}`}
+					>
+						{armed ? "Click again to reset" : "Start over"}
+					</button>
+				)}
 			</header>
 
 			<main className="grid min-h-0 grow grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(300px,52%)] gap-4 wide:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] wide:grid-rows-1 wide:gap-5">
